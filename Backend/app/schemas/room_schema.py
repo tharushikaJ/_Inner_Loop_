@@ -26,7 +26,5 @@ class RoomCalendarEntry(BaseModel):
     meeting_id: int
     room_id: int
     meeting_title: str
-    meeting_type: str | None = None
     start_datetime: str
     end_datetime: str
-    status: str | None = None

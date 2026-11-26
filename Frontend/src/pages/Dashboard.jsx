@@ -135,7 +135,7 @@ function InternTaskList({ tasks }) {
 
 function MeetingList({ meetings }) {
   if (!meetings.length) return <EmptyState icon={CalendarClock} title="No upcoming meetings" detail="Scheduled meetings relevant to you will appear here." />;
-  return <div className="space-y-3">{meetings.map((meeting) => <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-4" key={meeting.id}><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-[#075fae] border border-slate-100 shadow-xs"><CalendarClock size={18} strokeWidth={1.8} /></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold text-[#10233f]">{meeting.meeting_title}</p><p className="mt-1 text-xs text-slate-400">{formatDate(meeting.start_datetime, true)} · {meeting.meeting_type || "Meeting"}</p></div><span className={`rounded-full px-2.5 py-1 text-[9px] font-black uppercase ${toneForStatus(meeting.status)}`}>{meeting.status || "Scheduled"}</span></div>)}</div>;
+  return <div className="space-y-3">{meetings.map((meeting) => <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-4" key={meeting.id}><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-[#075fae] border border-slate-100 shadow-xs"><CalendarClock size={18} strokeWidth={1.8} /></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold text-[#10233f]">{meeting.meeting_title}</p><p className="mt-1 text-xs text-slate-400">{formatDate(meeting.start_datetime, true)}</p></div></div>)}</div>;
 }
 
 export default function Dashboard() {

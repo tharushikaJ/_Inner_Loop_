@@ -4,34 +4,16 @@ import { createPortal } from "react-dom";
 
 import { useNavigate } from "react-router-dom";
 
-import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, LoaderCircle, MoreVertical, Plus, Users, X } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, LoaderCircle, Pencil, Plus, Users, X } from "lucide-react";
 
 
 
-import { createMeeting, getMeetingOptions, listMeetings, updateMeeting, updateMeetingAttendance } from "../api/meetingApi";
+import { listMeetings, updateMeetingAttendance } from "../api/meetingApi";
 
 import { useAuth } from "../context/AuthContext";
 
+import { meetingToday } from "../utils/dateUtils";
 import { canManageOperations } from "../utils/rolePermissions";
-
-
-//event
-const eventColors = [
-
-  { label: "My Events", key: "my", dot: "#075fae", bg: "#e8f4ff", text: "#07518f" },
-
-  { label: "Project Meetings", key: "project", dot: "#0871c6", bg: "#d8ecff", text: "#075fae" },
-
-  { label: "Team Meetings", key: "team", dot: "#123e68", bg: "#dce8f3", text: "#123e68" },
-
-  { label: "Deadlines", key: "deadline", dot: "#53a9e2", bg: "#edf7ff", text: "#176b9f" },
-
-];
-
-
-
-const emptyEvent = { meeting_title: "", meeting_type: "Team sync", start_datetime: "", end_datetime: "", status: "Scheduled", attendee_user_ids: [], project_ids: [] };
-
 
 
 function dateKey(date) {
@@ -48,24 +30,6 @@ function formatTime(value) { return new Date(value).toLocaleTimeString([], { hou
 
 
 
-function eventKind(meeting) {
-
-  const type = `${meeting.meeting_type || ""} ${meeting.meeting_title || ""}`.toLowerCase();
-
-  if (type.includes("deadline")) return "deadline";
-
-  if (type.includes("project") || meeting.project_ids?.length) return "project";
-
-  if (type.includes("team") || type.includes("sync")) return "team";
-
-  return "my";
-
-}
-
-
-
-function colorFor(meeting) { return eventColors.find((item) => item.key === eventKind(meeting)) || eventColors[0]; }
-
 function hasAttendanceResponse(meeting) {
 
   return ["accepted", "declined"].includes(String(meeting?.current_user_attendance_status || "").toLowerCase());
@@ -75,8 +39,6 @@ function hasAttendanceResponse(meeting) {
 
 
 function CalendarEvent({ meeting, compact = false, showCompactTime = false, onSelect, onEdit, onAttendance, attendanceSubmitting, className = "", style: eventStyle }) {
-
-  const color = colorFor(meeting);
 
   const attendanceLocked = hasAttendanceResponse(meeting);
 
@@ -156,8 +118,6 @@ function CalendarEvent({ meeting, compact = false, showCompactTime = false, onSe
 
         className={`calendar-event ${compact ? "calendar-event-compact" : ""}`}
 
-        style={{ backgroundColor: color.bg, color: color.text }}
-
         aria-label={`${meeting.meeting_title}, ${formatTime(meeting.start_datetime)} to ${formatTime(meeting.end_datetime)}${onEdit ? ". Double-click to edit." : "."}`}
 
       >
@@ -176,7 +136,7 @@ function CalendarEvent({ meeting, compact = false, showCompactTime = false, onSe
 
           <span className="calendar-event-time">
 
-            <i style={{ backgroundColor: color.dot }} />
+            <i />
 
             {formatTime(meeting.start_datetime)} - {formatTime(meeting.end_datetime)}
 
@@ -199,8 +159,6 @@ function CalendarEvent({ meeting, compact = false, showCompactTime = false, onSe
           <span><CalendarDays size={13} /> {new Date(meeting.start_datetime).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>
 
           <span><Users size={13} /> {meeting.accepted_attendee_count || 0} accepted attendees</span>
-
-          <em>{meeting.meeting_type || "Meeting"} · {meeting.status || "Scheduled"}</em>
 
           {onAttendance && (
 
@@ -231,184 +189,6 @@ function CalendarEvent({ meeting, compact = false, showCompactTime = false, onSe
       )}
 
     </div>
-
-  );
-
-}
-
-
-
-function EventForm({ initialValues, interns, submitting, onSubmit, onClose }) {
-
-  const [form, setForm] = useState(initialValues || emptyEvent);
-
-  const isEditing = Boolean(initialValues?.id);
-
-  const update = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
-
-  const toggleIntern = (internId) => setForm((current) => {
-
-    const attendeeIds = current.attendee_user_ids || [];
-
-    return {
-
-      ...current,
-
-      attendee_user_ids: attendeeIds.includes(internId)
-
-        ? attendeeIds.filter((id) => id !== internId)
-
-        : [...attendeeIds, internId],
-
-    };
-
-  });
-
-  const selectedInterns = interns.filter((intern) => (form.attendee_user_ids || []).includes(intern.id));
-
-  return (
-
-    <form className="content-card calendar-event-form" onSubmit={(event) => { event.preventDefault(); onSubmit(form); }}>
-
-      <div className="flex items-center justify-between">
-
-        <div>
-
-          <p className="eyebrow text-[#0871c6]">Calendar workspace</p>
-
-          <h2 className="section-title">{isEditing ? "Update meeting details" : "Create meeting"}</h2>
-
-        </div>
-
-        <button type="button" className="icon-button" onClick={onClose} aria-label="Close create event form">
-
-          <X size={18} />
-
-        </button>
-
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-
-        <label className="field-label sm:col-span-2">
-
-          Event title
-
-          <input className="field-input" value={form.meeting_title} onChange={update("meeting_title")} placeholder="e.g. Project discussion" required />
-
-        </label>
-
-        <label className="field-label">
-
-          Event type
-
-          <select className="field-input" value={form.meeting_type} onChange={update("meeting_type")}>
-
-            <option>Team sync</option>
-
-            <option>Project review</option>
-
-            <option>One-on-one</option>
-
-            <option>Client meeting</option>
-
-            <option>Deadline</option>
-
-            <option>Workshop</option>
-
-          </select>
-
-        </label>
-
-        <label className="field-label">
-
-          Status
-
-          <select className="field-input" value={form.status} onChange={update("status")}>
-
-            <option>Scheduled</option>
-
-            <option>Completed</option>
-
-            <option>Cancelled</option>
-
-          </select>
-
-        </label>
-
-        <label className="field-label">
-
-          Starts
-
-          <input className="field-input" type="datetime-local" step="900" value={form.start_datetime} onChange={update("start_datetime")} required />
-
-        </label>
-
-        <label className="field-label">
-
-          Ends
-
-          <input className="field-input" type="datetime-local" step="900" value={form.end_datetime} onChange={update("end_datetime")} required />
-
-        </label>
-
-        <fieldset className="sm:col-span-2">
-
-          <legend className="field-label">Add interns</legend>
-
-          <details className="group relative mt-2">
-
-            <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 transition hover:border-[#0871c6] hover:bg-white [&::-webkit-details-marker]:hidden">
-
-              <Users size={17} className="shrink-0 text-[#0871c6]" />
-
-              <span className="min-w-0 flex-1 truncate text-left text-sm font-semibold text-slate-700">
-
-                {selectedInterns.length ? selectedInterns.map((intern) => intern.name).join(", ") : "Choose interns"}
-
-              </span>
-
-              <ChevronDown size={16} className="shrink-0 text-slate-400 transition group-open:rotate-180" />
-
-            </summary>
-
-            <div className="absolute z-20 mt-2 max-h-64 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-900/10">
-
-              {interns.length ? interns.map((intern) => (
-
-                <label className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-700 transition hover:bg-blue-50" key={intern.id}>
-
-                  <input className="h-4 w-4 accent-[#0871c6]" type="checkbox" checked={(form.attendee_user_ids || []).includes(intern.id)} onChange={() => toggleIntern(intern.id)} />
-
-                  <span className="min-w-0">
-
-                    <span className="block truncate font-semibold">{intern.name}</span>
-
-                    <span className="block truncate text-xs text-slate-400">{intern.email}</span>
-
-                  </span>
-
-                </label>
-
-              )) : <p className="px-3 py-2 text-sm text-slate-400">No interns available.</p>}
-
-            </div>
-
-          </details>
-
-        </fieldset>
-
-      </div>
-
-      <button className="primary-button w-full justify-center" disabled={submitting}>
-
-        {submitting ? <LoaderCircle className="animate-spin" size={17} /> : <Check size={17} />}
-
-        {submitting ? "Saving..." : isEditing ? "Update meeting" : "Create meeting"}
-
-      </button>
-
-    </form>
 
   );
 
@@ -521,7 +301,7 @@ function layoutDayEvents(events, rowHeight) {
 
 
 
-function TimeGrid({ date, view, meetings, onSelect, onEdit, onAttendance, attendanceSubmitting, onSelectDate, onCreateEvent }) {
+function TimeGrid({ date, view, meetings, onSelect, onEdit, canEdit, onAttendance, attendanceSubmitting, onSelectDate, onCreateEvent }) {
 
   const rowHeight = 28;
 
@@ -565,6 +345,7 @@ function TimeGrid({ date, view, meetings, onSelect, onEdit, onAttendance, attend
 
 
   const now = new Date();
+  const today = meetingToday();
 
 
 
@@ -655,6 +436,7 @@ function TimeGrid({ date, view, meetings, onSelect, onEdit, onAttendance, attend
           {dates.map((day) => {
 
             const dayKey = dateKey(day);
+            const canSchedule = Boolean(onCreateEvent) && dayKey >= today;
 
             const dayMeetings = meetings.filter((meeting) => dateKey(new Date(meeting.start_datetime)) === dayKey);
 
@@ -676,9 +458,9 @@ function TimeGrid({ date, view, meetings, onSelect, onEdit, onAttendance, attend
 
                     className={`time-grid-slot ${row.minutes === 0 ? "is-hour" : "is-quarter"}`}
 
-                    onDoubleClick={() => onCreateEvent && onCreateEvent(day, row.hour, row.minutes)}
+                    onDoubleClick={canSchedule ? () => onCreateEvent(day, row.hour, row.minutes) : undefined}
 
-                    title={`Double-click to schedule at ${formatHour(row.hour, row.minutes)}`}
+                    title={canSchedule ? `Double-click to schedule at ${formatHour(row.hour, row.minutes)}` : undefined}
 
                   />
 
@@ -698,7 +480,7 @@ function TimeGrid({ date, view, meetings, onSelect, onEdit, onAttendance, attend
 
                     onSelect={onSelect}
 
-                    onEdit={onEdit}
+                    onEdit={canEdit(event) ? onEdit : undefined}
 
                     onAttendance={onAttendance}
 
@@ -740,31 +522,19 @@ export default function Calendar() {
 
   const [meetings, setMeetings] = useState([]);
 
-  const [interns, setInterns] = useState([]);
-
   const [calendarDate, setCalendarDate] = useState(new Date());
 
   const [selectedDate, setSelectedDate] = useState(new Date());
 
   const [view, setView] = useState("month");
 
-  const [filters, setFilters] = useState({ my: true, project: true, team: true, deadline: true });
-
-  const [formOpen, setFormOpen] = useState(false);
-
-  const [initialFormValues, setInitialFormValues] = useState(emptyEvent);
-
   const [selectedMeeting, setSelectedMeeting] = useState(null);
 
   const [loading, setLoading] = useState(true);
 
-  const [submitting, setSubmitting] = useState(false);
-
   const [attendanceSubmitting, setAttendanceSubmitting] = useState("");
 
   const [error, setError] = useState("");
-
-  const formSectionRef = useRef(null);
 
 
 
@@ -772,17 +542,7 @@ export default function Calendar() {
 
     try {
 
-      const [meetingData, optionData] = await Promise.all([
-
-        listMeetings(),
-
-        canManage ? getMeetingOptions() : Promise.resolve(null),
-
-      ]);
-
-      setMeetings(meetingData);
-
-      setInterns(optionData?.attendees?.filter((attendee) => attendee.role === "intern") || []);
+      setMeetings(await listMeetings());
 
     } catch (requestError) {
 
@@ -799,26 +559,6 @@ export default function Calendar() {
 
 
   useEffect(() => { loadAll(); }, []);
-
-
-
-  useEffect(() => {
-
-    if (!formOpen) return;
-
-    const frame = window.requestAnimationFrame(() => {
-
-      formSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-
-    });
-
-    return () => window.cancelAnimationFrame(frame);
-
-  }, [formOpen, initialFormValues]);
-
-
-
-  const visibleMeetings = useMemo(() => meetings.filter((meeting) => filters[eventKind(meeting)]), [meetings, filters]);
 
 
 
@@ -844,9 +584,9 @@ export default function Calendar() {
 
 
 
-  const selectedEvents = visibleMeetings.filter((meeting) => dateKey(new Date(meeting.start_datetime)) === dateKey(selectedDate));
+  const selectedEvents = meetings.filter((meeting) => dateKey(new Date(meeting.start_datetime)) === dateKey(selectedDate));
 
-  const monthEvents = visibleMeetings.filter((meeting) => new Date(meeting.start_datetime).getMonth() === calendarDate.getMonth() && new Date(meeting.start_datetime).getFullYear() === calendarDate.getFullYear());
+  const monthEvents = meetings.filter((meeting) => new Date(meeting.start_datetime).getMonth() === calendarDate.getMonth() && new Date(meeting.start_datetime).getFullYear() === calendarDate.getFullYear());
 
 
 
@@ -920,7 +660,7 @@ export default function Calendar() {
 
   function handleCreateAtTime(day, hour, minutes) {
 
-    if (!canManage) return;
+    if (!canManage || dateKey(day) < meetingToday()) return;
 
     const pad = (n) => String(n).padStart(2, "0");
 
@@ -942,74 +682,12 @@ export default function Calendar() {
 
 
 
-  function openMeetingEditor(meeting) {
-
-    if (!canManage) return;
-
-    setSelectedMeeting(meeting);
-
-    setInitialFormValues({
-
-      ...meeting,
-
-      start_datetime: meeting.start_datetime?.slice(0, 16) || "",
-
-      end_datetime: meeting.end_datetime?.slice(0, 16) || "",
-
-      attendee_user_ids: meeting.attendee_user_ids || [],
-
-      project_ids: meeting.project_ids || [],
-
-    });
-
-    setFormOpen(true);
-
+  function canEdit(meeting) {
+    return canManage && meeting.created_by === user.id;
   }
 
-
-
-  async function saveEvent(payload) {
-
-    setSubmitting(true);
-
-    setError("");
-
-    try {
-
-      const { id, created_by, ...meetingPayload } = payload;
-
-      const requestPayload = {
-
-        ...meetingPayload,
-
-        attendee_user_ids: meetingPayload.attendee_user_ids || [],
-
-        project_ids: meetingPayload.project_ids || [],
-
-      };
-
-      if (id) await updateMeeting(id, requestPayload);
-
-      else await createMeeting(requestPayload);
-
-      setFormOpen(false);
-
-      setSelectedMeeting(null);
-
-      const data = await listMeetings();
-
-      setMeetings(data);
-
-    } catch (requestError) {
-
-      setError(requestError.message);
-
-    } finally {
-
-      setSubmitting(false);
-
-    }
-
+  function openMeetingEditor(meeting) {
+    if (canEdit(meeting)) navigate(`/meetings?edit=${meeting.id}`);
   }
 
 
@@ -1098,7 +776,7 @@ export default function Calendar() {
 
           <p className="mt-2 text-sm text-slate-500 sm:text-base">
 
-            Coordinate meetings and deadlines across focused 15-minute workday slots.
+            Coordinate meetings across 15-minute workday slots.
 
           </p>
 
@@ -1117,32 +795,6 @@ export default function Calendar() {
         <div className="calendar-hero-art" />
 
       </section>
-
-
-
-      {formOpen && (
-
-        <div ref={formSectionRef}>
-
-          <EventForm
-
-            key={initialFormValues.id || initialFormValues.start_datetime || "new-event"}
-
-            initialValues={initialFormValues}
-
-            interns={interns}
-
-            submitting={submitting}
-
-            onSubmit={saveEvent}
-
-            onClose={() => setFormOpen(false)}
-
-          />
-
-        </div>
-
-      )}
 
 
 
@@ -1268,7 +920,7 @@ export default function Calendar() {
 
                   {monthDays.map((day) => {
 
-                    const dayEvents = visibleMeetings.filter((meeting) => dateKey(new Date(meeting.start_datetime)) === dateKey(day));
+                    const dayEvents = meetings.filter((meeting) => dateKey(new Date(meeting.start_datetime)) === dateKey(day));
 
                     const currentMonth = day.getMonth() === calendarDate.getMonth();
 
@@ -1292,7 +944,7 @@ export default function Calendar() {
 
                           {dayEvents.slice(0, 2).map((meeting) => (
 
-                            <CalendarEvent key={meeting.id} meeting={meeting} compact showCompactTime onSelect={setSelectedMeeting} onEdit={canManage ? openMeetingEditor : undefined} onAttendance={user?.role === "intern" ? respondToMeeting : undefined} attendanceSubmitting={attendanceSubmitting} />
+                            <CalendarEvent key={meeting.id} meeting={meeting} compact showCompactTime onSelect={setSelectedMeeting} onEdit={canEdit(meeting) ? openMeetingEditor : undefined} onAttendance={user?.role === "intern" ? respondToMeeting : undefined} attendanceSubmitting={attendanceSubmitting} />
 
                           ))}
 
@@ -1320,11 +972,12 @@ export default function Calendar() {
 
               view={view}
 
-              meetings={visibleMeetings}
+              meetings={meetings}
 
               onSelect={setSelectedMeeting}
 
-              onEdit={canManage ? openMeetingEditor : undefined}
+              onEdit={openMeetingEditor}
+              canEdit={canEdit}
 
               onAttendance={user?.role === "intern" ? respondToMeeting : undefined}
 
@@ -1332,7 +985,7 @@ export default function Calendar() {
 
               onSelectDate={(newDate) => setSelectedDate(newDate)}
 
-              onCreateEvent={handleCreateAtTime}
+              onCreateEvent={canManage ? handleCreateAtTime : undefined}
 
             />
 
@@ -1344,7 +997,7 @@ export default function Calendar() {
 
                 monthEvents.map((meeting) => (
 
-                  <CalendarEvent key={meeting.id} meeting={meeting} onSelect={setSelectedMeeting} onEdit={canManage ? openMeetingEditor : undefined} onAttendance={user?.role === "intern" ? respondToMeeting : undefined} attendanceSubmitting={attendanceSubmitting} />
+                  <CalendarEvent key={meeting.id} meeting={meeting} onSelect={setSelectedMeeting} onEdit={canEdit(meeting) ? openMeetingEditor : undefined} onAttendance={user?.role === "intern" ? respondToMeeting : undefined} attendanceSubmitting={attendanceSubmitting} />
 
                 ))
 
@@ -1396,7 +1049,7 @@ export default function Calendar() {
 
                 selectedEvents.map((meeting) => (
 
-                  <CalendarEvent key={meeting.id} meeting={meeting} onSelect={setSelectedMeeting} onEdit={canManage ? openMeetingEditor : undefined} onAttendance={user?.role === "intern" ? respondToMeeting : undefined} attendanceSubmitting={attendanceSubmitting} />
+                  <CalendarEvent key={meeting.id} meeting={meeting} onSelect={setSelectedMeeting} onEdit={canEdit(meeting) ? openMeetingEditor : undefined} onAttendance={user?.role === "intern" ? respondToMeeting : undefined} attendanceSubmitting={attendanceSubmitting} />
 
                 ))
 
@@ -1415,54 +1068,6 @@ export default function Calendar() {
           </section>
 
 
-
-          <section className="content-card calendar-filters">
-
-            <div className="flex items-center justify-between">
-
-              <h3 className="text-base font-black text-[#10233f]">My Calendars</h3>
-
-              <button className="text-slate-400" aria-label="Calendar settings">
-
-                <MoreVertical size={18} />
-
-              </button>
-
-            </div>
-
-            <div className="mt-4 space-y-3">
-
-              {eventColors.map((item) => (
-
-                <label className="calendar-filter" key={item.key}>
-
-                  <input
-
-                    type="checkbox"
-
-                    checked={filters[item.key]}
-
-                    onChange={() => setFilters((current) => ({ ...current, [item.key]: !current[item.key] }))}
-
-                    style={{ accentColor: item.dot }}
-
-                  />
-
-                  <span className="calendar-filter-box" style={{ backgroundColor: filters[item.key] ? item.dot : "#d3dce6" }}>
-
-                    ✓
-
-                  </span>
-
-                  <span>{item.label}</span>
-
-                </label>
-
-              ))}
-
-            </div>
-
-          </section>
 
         </aside>
 
@@ -1484,7 +1089,7 @@ export default function Calendar() {
 
               <Clock3 className="mr-1 inline" size={14} />
 
-              {formatTime(selectedMeeting.start_datetime)} - {formatTime(selectedMeeting.end_datetime)} · {selectedMeeting.meeting_type || "Meeting"}
+              {formatTime(selectedMeeting.start_datetime)} - {formatTime(selectedMeeting.end_datetime)}
 
             </p>
 
@@ -1548,11 +1153,16 @@ export default function Calendar() {
 
           </div>
 
-          <button className="icon-button" onClick={() => setSelectedMeeting(null)} aria-label="Close event details">
-
-            <X size={18} />
-
-          </button>
+          <div className="flex gap-2">
+            {canEdit(selectedMeeting) && (
+              <button type="button" className="icon-button" onClick={() => openMeetingEditor(selectedMeeting)} aria-label="Edit meeting">
+                <Pencil size={16} />
+              </button>
+            )}
+            <button type="button" className="icon-button" onClick={() => setSelectedMeeting(null)} aria-label="Close event details">
+              <X size={18} />
+            </button>
+          </div>
 
         </div>
 

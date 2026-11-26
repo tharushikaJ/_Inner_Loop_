@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, time, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +13,7 @@ from app.models.project import Project
 from app.models.room import MeetingRoom
 from app.models.task import Task
 from app.models.user import User
+from app.schemas.meeting_schema import MEETING_TIME_ZONE
 from app.services import auth_service
 
 
@@ -539,36 +540,75 @@ def test_meetings_support_scheduling_room_conflicts_and_owner_permissions():
         room_id = room.id
 
     assert login("employee@example.com").status_code == 200
+    start = datetime.combine(datetime.now(MEETING_TIME_ZONE).date() + timedelta(days=1), time(10))
+    end = start + timedelta(hours=1)
     meeting = client.post("/api/meetings", json={
         "meeting_title": "Weekly delivery sync",
-        "meeting_type": "Team sync",
-        "start_datetime": "2026-10-08T10:00:00",
-        "end_datetime": "2026-10-08T11:00:00",
+        "start_datetime": start.isoformat(),
+        "end_datetime": end.isoformat(),
         "meeting_room_id": room_id,
-        "attendee_user_ids": [],
-        "project_ids": [],
     })
     assert meeting.status_code == 201
+    assert meeting.json()["attendee_user_ids"] == []
     meeting_id = meeting.json()["id"]
     assert len(client.get("/api/meetings").json()) == 1
 
     conflict = client.post("/api/meetings", json={
         "meeting_title": "Conflicting sync",
-        "start_datetime": "2026-10-08T10:30:00",
-        "end_datetime": "2026-10-08T11:30:00",
+        "start_datetime": (start + timedelta(minutes=30)).isoformat(),
+        "end_datetime": (end + timedelta(minutes=30)).isoformat(),
         "meeting_room_id": room_id,
     })
     assert conflict.status_code == 409
 
     assert client.put(f"/api/meetings/{meeting_id}", json={
         "meeting_title": "Updated delivery sync",
-        "start_datetime": "2026-10-08T10:00:00",
-        "end_datetime": "2026-10-08T11:00:00",
+        "start_datetime": start.isoformat(),
+        "end_datetime": end.isoformat(),
         "meeting_room_id": room_id,
     }).status_code == 200
 
     assert login("management@example.com").status_code == 200
     assert client.delete(f"/api/meetings/{meeting_id}").status_code == 204
+
+
+def test_meeting_date_validation_allows_today_and_edits_to_past_meetings():
+    employee = register({
+        "name": "Esha Employee", "email": "employee@example.com", "password": "Password123",
+        "role": "employee", "designation": "Engineer", "department": "Digital Lab",
+    }).json()["user"]
+    assert login(employee["email"]).status_code == 200
+
+    today = datetime.combine(datetime.now(MEETING_TIME_ZONE).date(), time(9))
+    yesterday = today - timedelta(days=1)
+    payload = {"meeting_title": "Planning", "start_datetime": today.isoformat()}
+    for invalid_end in (today, today - timedelta(minutes=1)):
+        response = client.post("/api/meetings", json={**payload, "end_datetime": invalid_end.isoformat()})
+        assert response.status_code == 422
+
+    past_payload = {
+        **payload,
+        "start_datetime": yesterday.isoformat(),
+        "end_datetime": (yesterday + timedelta(hours=1)).isoformat(),
+    }
+    assert client.post("/api/meetings", json=past_payload).status_code == 422
+    assert client.post("/api/meetings", json={**payload, "end_datetime": (today + timedelta(minutes=1)).isoformat()}).status_code == 201
+
+    with TestingSession() as db:
+        past_meeting = Meeting(
+            meeting_title="Past planning", start_datetime=yesterday,
+            end_datetime=yesterday + timedelta(hours=1), created_by=employee["id"],
+        )
+        db.add(past_meeting)
+        db.commit()
+        edit_path = f"/api/meetings/{past_meeting.id}"
+
+    assert client.put(edit_path, json={**past_payload, "end_datetime": past_payload["start_datetime"]}).status_code == 422
+    assert client.put(edit_path, json={**past_payload, "start_datetime": (yesterday - timedelta(days=1)).isoformat()}).status_code == 422
+    saved = client.put(edit_path, json={**past_payload, "meeting_minutes": "Notes from the meeting"})
+    assert saved.status_code == 200
+    assert saved.json()["meeting_minutes"] == "Notes from the meeting"
+    assert saved.json()["start_datetime"] == yesterday.isoformat()
 
 
 def test_employee_meeting_options_only_include_assigned_interns():

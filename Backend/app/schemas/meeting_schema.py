@@ -1,38 +1,42 @@
 from datetime import datetime
 from typing import Literal
-from pydantic import Field, model_validator
+from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+MEETING_TIME_ZONE = ZoneInfo("Asia/Colombo")
 
 
 class MeetingResponse(BaseModel):
     id: int
     meeting_title: str
-    meeting_type: str | None = None
     start_datetime: datetime
     end_datetime: datetime
     meeting_room_id: int | None = None
-    status: str | None = None
     meeting_minutes: str | None = None
     created_by: int | None = None
     attendee_user_ids: list[int] = Field(default_factory=list)
     accepted_attendee_count: int = 0
     current_user_attendance_status: str | None = None
-    project_ids: list[int] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class MeetingCreate(BaseModel):
     meeting_title: str = Field(min_length=1, max_length=255)
-    meeting_type: str | None = None
     start_datetime: datetime
     end_datetime: datetime
     meeting_room_id: int | None = None
-    status: str = "Scheduled"
     meeting_minutes: str | None = None
     attendee_user_ids: list[int] = Field(default_factory=list)
-    project_ids: list[int] = Field(default_factory=list)
+
+    @field_validator("start_datetime", "end_datetime")
+    @classmethod
+    def to_meeting_local_time(cls, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            return value
+        return value.astimezone(MEETING_TIME_ZONE).replace(tzinfo=None)
 
     @model_validator(mode="after")
     def validate_time_range(self):
@@ -51,5 +55,4 @@ class MeetingAttendanceUpdate(BaseModel):
 
 class MeetingOptionsResponse(BaseModel):
     attendees: list[dict]
-    projects: list[dict]
     rooms: list[dict]

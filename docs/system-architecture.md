@@ -119,17 +119,15 @@ erDiagram
     USERS ||--o{ MEETINGS : creates
     MEETINGS ||--o{ MEETING_ATTENDEES : includes
     USERS ||--o{ MEETING_ATTENDEES : attends
-    MEETINGS ||--o{ MEETING_PROJECTS : relates
-    PROJECTS ||--o{ MEETING_PROJECTS : relates
 
     USERS { bigint id PK string email UK string role string status }
     PROJECTS { bigint id PK string project_name string current_status numeric progress_percentage }
     TASKS { bigint id PK bigint project_id FK bigint assigned_user_id FK string status date due_date }
     MEETING_ROOMS { bigint id PK string room_name string location integer capacity string status }
-    MEETINGS { bigint id PK bigint meeting_room_id FK datetime start_datetime datetime end_datetime string status }
+    MEETINGS { bigint id PK bigint meeting_room_id FK datetime start_datetime datetime end_datetime }
 ```
 
-Room deletion uses `ON DELETE SET NULL`: deleting a room preserves meeting history and clears `meetings.meeting_room_id`. Meeting creation and updates reject overlapping non-cancelled bookings for the same room.
+Room deletion preserves meeting history and clears `meetings.meeting_room_id` through `ON DELETE SET NULL`. Meeting creation and updates reject overlapping meetings for the same room. A meeting can be saved without attendees.
 
 ## 6. Main Request Flows
 

@@ -230,7 +230,6 @@ def _project_dependency_counts(db: Session, project_id: int) -> dict[str, int]:
     dependency_columns = {
         "tasks": "project_id",
         "project_updates": "project_id",
-        "meeting_projects": "project_id",
         "documents": "project_id",
     }
     inspector = inspect(db.get_bind())
@@ -252,7 +251,6 @@ def delete_project(db: Session, project_id: int, employee_id: int) -> None:
         labels = {
             "tasks": "task(s)",
             "project_updates": "project update(s)",
-            "meeting_projects": "meeting link(s)",
             "documents": "document(s)",
         }
         summary = ", ".join(f"{count} {labels[name]}" for name, count in dependencies.items())

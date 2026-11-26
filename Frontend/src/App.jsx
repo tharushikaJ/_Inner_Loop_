@@ -112,7 +112,7 @@ function DataList({ title, items = [], emptyLabel, type }) {
       {!items.length ? <EmptyPanel label={emptyLabel} /> : <div className="divide-y divide-slate-100">{items.map((item) => {
         const itemTitle = item.project_name || item.task_title || item.meeting_title || item.pod_name || item.room_name || item.name || item.action || `Record ${item.id}`;
         const status = item.current_status || item.status || item.role;
-        const detail = item.project_category || item.description || item.meeting_type || item.assigned_feature_module || item.email || item.module || item.location;
+        const detail = item.project_category || item.description || item.assigned_feature_module || item.email || item.module || item.location;
         const progress = item.progress_percentage ?? item.progress;
         return <div className="flex items-center gap-4 py-4" key={`${type}-${item.id ?? itemTitle}`}><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#e5f3ff] text-[#0969b9]"><ChevronRight size={17} /></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-extrabold text-slate-800">{itemTitle}</p><p className="mt-1 truncate text-xs text-slate-400">{detail || status || "No additional details"}</p>{progress !== undefined && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#20ac22]" style={{ width: `${Math.min(Number(progress) || 0, 100)}%` }} /></div>}</div>{status && <span className="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-extrabold capitalize text-slate-600">{status}</span>}</div>;
       })}</div>}

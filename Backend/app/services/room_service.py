@@ -20,10 +20,8 @@ def list_calendar(db: Session) -> list[dict]:
             "meeting_id": meeting.id,
             "room_id": meeting.meeting_room_id,
             "meeting_title": meeting.meeting_title,
-            "meeting_type": meeting.meeting_type,
             "start_datetime": meeting.start_datetime.isoformat(),
             "end_datetime": meeting.end_datetime.isoformat(),
-            "status": meeting.status,
         }
         for meeting in meetings
     ]
