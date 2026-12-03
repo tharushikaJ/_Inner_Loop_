@@ -11,5 +11,5 @@ export function canManageOperations(role) {
 }
 
 export function canCreateTasks(role) {
-  return role === "employee";
+  return role === "employee" || role === "intern";
 }

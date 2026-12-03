@@ -63,6 +63,21 @@ def task_records_for_user(db: Session, user: User) -> list[dict]:
 
 
 def task_options(db: Session, user: User) -> dict:
+    if user.role == "intern":
+        project_ids = intern_project_ids(db, user.id)
+        projects = (
+            db.query(Project)
+            .filter(Project.id.in_(project_ids))
+            .order_by(Project.project_name.asc())
+            .all()
+            if project_ids else []
+        )
+        return {
+            "projects": [{"id": project.id, "project_name": project.project_name} for project in projects],
+            "assignees": [{"id": user.id, "name": user.name, "email": user.email, "role": user.role}],
+            "interns": [],
+        }
+
     visible_assignees = db.query(User).filter(
         User.status == "active",
         or_(
@@ -97,13 +112,36 @@ def create_task(
     creator: User,
 ) -> dict:
     values = payload.model_dump()
-    if values["assigned_user_id"] is None:
+    if creator.role == "intern":
+        if payload.project_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Intern tasks must belong to a project.",
+            )
+        if payload.project_id not in intern_project_ids(db, creator.id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You can only add tasks to projects assigned to you.",
+            )
+        if payload.assigned_user_id not in (None, creator.id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Interns can only create tasks for themselves.",
+            )
+        if (payload.status or "").strip().lower() not in INTERN_TASK_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Intern task status must be To do, In progress, or Completed",
+            )
+        values["assigned_user_id"] = creator.id
+        values["created_source"] = "Intern workspace"
+    elif values["assigned_user_id"] is None:
         values["assigned_user_id"] = creator.id
     if values.get("sequence_id") is None:
         values["sequence_id"] = 1
     if payload.project_id is not None and not db.query(Project.id).filter(Project.id == payload.project_id).first():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The selected project does not exist.")
-    if values["assigned_user_id"] is not None:
+    if creator.role == "employee" and values["assigned_user_id"] is not None:
         _validate_assignee(db, values["assigned_user_id"], creator)
     task = Task(**values)
     db.add(task)

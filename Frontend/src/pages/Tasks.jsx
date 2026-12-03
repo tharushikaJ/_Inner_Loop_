@@ -109,7 +109,7 @@ function Metric({ icon: Icon, label, value, detail, tone = "blue" }) {
   );
 }
 
-function TaskModal({ options, currentProjectId, projects, tasks, submitting, defaultValues, onSubmit, onClose }) {
+function TaskModal({ options, currentProjectId, projects, tasks, submitting, defaultValues, onSubmit, onClose, isIntern }) {
   const initialProjectId = currentProjectId || defaultValues?.project_id || "";
   const projectTasks = useMemo(() => {
     if (!initialProjectId || !tasks) return [];
@@ -186,7 +186,7 @@ function TaskModal({ options, currentProjectId, projects, tasks, submitting, def
       assigned_user_id: form.assigned_user_id ? Number(form.assigned_user_id) : null,
       due_date: form.due_date || null,
       progress_note: optional(form.progress_note),
-      created_source: "Employee workspace",
+      created_source: isIntern ? "Intern workspace" : "Employee workspace",
     });
   }
 
@@ -239,8 +239,7 @@ function TaskModal({ options, currentProjectId, projects, tasks, submitting, def
             />
           </div>
 
-          {/* Intern Assignment Section */}
-          <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+          {!isIntern && <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-black uppercase tracking-wider text-slate-500">
                 Intern assignment
@@ -344,22 +343,28 @@ function TaskModal({ options, currentProjectId, projects, tasks, submitting, def
                 </div>
               </div>
             )}
-          </div>
+          </div>}
 
           <div>
             <label className="field-label">Project</label>
-            <select
-              className="field-input mt-1.5"
-              value={form.project_id}
-              onChange={update("project_id")}
-            >
-              <option value="">No project (Independent task)</option>
-              {options.projects?.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.project_name}
-                </option>
-              ))}
-            </select>
+            {isIntern ? (
+              <div className="field-input mt-1.5 flex items-center bg-slate-50 font-bold text-slate-700">
+                {options.projects?.find((project) => Number(project.id) === Number(form.project_id))?.project_name || "Selected project"}
+              </div>
+            ) : (
+              <select
+                className="field-input mt-1.5"
+                value={form.project_id}
+                onChange={update("project_id")}
+              >
+                <option value="">No project (Independent task)</option>
+                {options.projects?.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.project_name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           {/* Workflow Sequence / Stage configuration */}
@@ -697,7 +702,7 @@ function SequenceCell({ title, accent, tasks, currentUser, onStatusChange, onSub
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center rounded-[18px] border border-dashed border-slate-200/90 bg-white/40 p-3 text-center min-h-[85px]">
           <span className="text-[10.5px] font-semibold text-slate-400">No {title.toLowerCase()} tasks</span>
-          {currentUser?.role !== "intern" && onQuickAdd && (
+          {onQuickAdd && (
             <button
               type="button"
               onClick={() => onQuickAdd(sequenceId, title)}
@@ -809,6 +814,7 @@ export default function Tasks() {
     if (!selectedProjectId) return null;
     return projects.find((p) => String(p.id) === String(selectedProjectId));
   }, [projects, selectedProjectId]);
+  const canCreateHere = canCreate && (user?.role === "employee" || Boolean(currentProject));
 
   const scopedTasks = useMemo(() => {
     if (!selectedProjectId) return [];
@@ -941,7 +947,7 @@ export default function Tasks() {
             Work, clearly in motion.
           </h2>
           <p className="mt-4 max-w-xl text-sm leading-7 text-slate-500">{roleMessage}</p>
-          {canCreate && (
+          {canCreateHere && (
             <button
               className="primary-button mt-6"
               onClick={() => {
@@ -1021,7 +1027,7 @@ export default function Tasks() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              {canCreate && (
+              {canCreateHere && (
                 <button
                   type="button"
                   className="primary-button"
@@ -1039,7 +1045,7 @@ export default function Tasks() {
         </section>
       )}
 
-      {canCreate && formOpen && (
+      {canCreateHere && formOpen && (
         <TaskModal
           options={options}
           currentProjectId={currentProject ? currentProject.id : null}
@@ -1052,6 +1058,7 @@ export default function Tasks() {
             setFormOpen(false);
             setModalDefaults(null);
           }}
+          isIntern={user?.role === "intern"}
         />
       )}
 
@@ -1298,7 +1305,7 @@ export default function Tasks() {
                           {row.total} task{row.total === 1 ? "" : "s"}
                         </span>
 
-                        {canCreate && (
+                        {canCreateHere && (
                           <button
                             type="button"
                             onClick={() => openTaskModalForSequence(row.sequence)}
@@ -1318,7 +1325,7 @@ export default function Tasks() {
                             currentUser={user}
                             onStatusChange={handleStatusChange}
                             onSubmitted={replaceTask}
-                            onQuickAdd={openTaskModalForSequence}
+                            onQuickAdd={canCreateHere ? openTaskModalForSequence : null}
                             sequenceId={row.sequence}
                           />
                           <SequenceCell
@@ -1328,7 +1335,7 @@ export default function Tasks() {
                             currentUser={user}
                             onStatusChange={handleStatusChange}
                             onSubmitted={replaceTask}
-                            onQuickAdd={openTaskModalForSequence}
+                            onQuickAdd={canCreateHere ? openTaskModalForSequence : null}
                             sequenceId={row.sequence}
                           />
                           <SequenceCell
@@ -1338,7 +1345,7 @@ export default function Tasks() {
                             currentUser={user}
                             onStatusChange={handleStatusChange}
                             onSubmitted={replaceTask}
-                            onQuickAdd={openTaskModalForSequence}
+                            onQuickAdd={canCreateHere ? openTaskModalForSequence : null}
                             sequenceId={row.sequence}
                           />
                         </div>

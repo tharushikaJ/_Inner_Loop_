@@ -8,7 +8,7 @@ from ..utils.permissions import get_current_user, require_roles
 
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
-employee_only = require_roles("employee")
+task_creator = require_roles("employee", "intern")
 
 
 @router.get("", response_model=list[TaskResponse])
@@ -17,12 +17,12 @@ def list_tasks(user=Depends(get_current_user), db: Session = Depends(get_db)):
 
 
 @router.get("/options", response_model=TaskOptionsResponse)
-def options(user=Depends(employee_only), db: Session = Depends(get_db)):
+def options(user=Depends(task_creator), db: Session = Depends(get_db)):
     return task_options(db, user)
 
 
 @router.post("", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
-def create(payload: TaskCreate, user=Depends(employee_only), db: Session = Depends(get_db)):
+def create(payload: TaskCreate, user=Depends(task_creator), db: Session = Depends(get_db)):
     return create_task(db, payload, user)
 
 

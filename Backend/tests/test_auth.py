@@ -506,6 +506,58 @@ def test_intern_can_only_update_directly_assigned_tasks_in_visible_projects():
     ).status_code == 403
 
 
+def test_intern_can_create_self_assigned_tasks_only_in_visible_projects():
+    seed_rbac_workspace()
+    assert login("intern@example.com").status_code == 200
+
+    options = client.get("/api/tasks/options")
+    assert options.status_code == 200
+    assert {project["project_name"] for project in options.json()["projects"]} == {
+        "Assigned Project",
+        "Reverse Assigned Project",
+    }
+    assert [assignee["email"] for assignee in options.json()["assignees"]] == ["intern@example.com"]
+    assert options.json()["interns"] == []
+
+    with TestingSession() as db:
+        intern = db.query(User).filter(User.email == "intern@example.com").one()
+        visible_project = db.query(Project).filter(Project.project_name == "Assigned Project").one()
+        hidden_project = db.query(Project).filter(Project.project_name == "Other Project").one()
+        other_intern = db.query(User).filter(User.email == "intern2@example.com").one()
+        intern_id = intern.id
+        visible_project_id = visible_project.id
+        hidden_project_id = hidden_project.id
+        other_intern_id = other_intern.id
+
+    created = client.post("/api/tasks", json={
+        "task_title": "Intern-created project task",
+        "project_id": visible_project_id,
+        "priority": "High",
+        "sequence_id": 2,
+    })
+    assert created.status_code == 201
+    assert created.json()["assigned_user_id"] == intern_id
+    assert created.json()["created_source"] == "Intern workspace"
+    assert created.json()["project_name"] == "Assigned Project"
+    assert created.json()["sequence_id"] == 2
+
+    assert client.post("/api/tasks", json={
+        "task_title": "Independent intern task",
+    }).status_code == 400
+    assert client.post("/api/tasks", json={
+        "task_title": "Hidden project task",
+        "project_id": hidden_project_id,
+    }).status_code == 403
+    assert client.post("/api/tasks", json={
+        "task_title": "Task for another intern",
+        "project_id": visible_project_id,
+        "assigned_user_id": other_intern_id,
+    }).status_code == 403
+
+    visible_tasks = {task["task_title"] for task in client.get("/api/tasks").json()}
+    assert "Intern-created project task" in visible_tasks
+
+
 def test_employee_can_use_operational_routes_but_not_administration():
     seed_rbac_workspace()
     assert login("employee@example.com").status_code == 200
